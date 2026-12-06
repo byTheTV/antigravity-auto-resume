@@ -1,38 +1,40 @@
 # Antigravity Auto Resume
 
-Продолжает прерванную задачу в том же чате Google Antigravity после сброса квоты модели.
+Resume an interrupted task in the same Google Antigravity chat after the model quota resets.
 
-## Установка
+## Installation
 
-Понадобятся Windows, Antigravity App 2.38.0 и Python 3.11.
+Requires Windows, Antigravity App 2.38.0, and Python 3.11.
 
-1. На странице репозитория выберите **Code → Download ZIP** и распакуйте архив.
-2. Запустите `enable.cmd`. После сообщения «Готово» закройте консоль и перезапустите Antigravity.
-3. Оставьте Antigravity запущенным, чтобы продолжение сработало в срок. После перезагрузки Windows достаточно открыть Antigravity.
+1. On GitHub, select **Code → Download ZIP** and extract the archive.
+2. Run `enable.cmd`. When the installer finishes, close the console and restart Antigravity.
+3. Keep Antigravity open to resume on schedule. After restarting Windows, open Antigravity to start the worker again.
 
-## Как это работает
+## How it works
 
-При остановке с подтверждённой ошибкой квоты скрипт запоминает ID чата и время следующей попытки. Если ошибка содержит `Resets in …`, он ждёт до указанного срока плюс минуту. Иначе первая попытка через час, следующие через два, четыре и шесть часов. Всего до четырёх автоматических попыток на одну остановленную задачу. Когда срок наступает, скрипт проверяет состояние чата и через штатный `agentapi` отправляет в него просьбу продолжить. При ручном возобновлении очередь очищается через хук вызова модели.
+When a task stops because its model quota is exhausted, the script stores the chat ID and schedules a retry. If Antigravity reports a reset time, the script waits until one minute after that time. If the reset time is unavailable, the retry delays are one, two, four, and six hours, with an extra minute added to each. There are up to four automatic attempts per interrupted task.
 
-Очередь хранится на диске. При следующем запуске Antigravity проверит её снова. Просроченные больше суток записи удаляются. Расход платных кредитов определяется настройкой **AI Credit Overages** в Antigravity.
+When a retry is due, the worker checks that the chat is idle and uses Antigravity's `agentapi` to send a message asking the agent to continue. If you resume manually before the scheduled attempt, the pending retry is canceled when the model starts.
 
-## Если чат уже остановился до установки
+The queue persists across restarts. Retries expire 24 hours after their scheduled time. Antigravity's **AI Credit Overages** setting controls whether a request can use paid credits.
 
-В PowerShell из папки с распакованными файлами поставьте его в очередь вручную, указав ID разговора и оставшееся время. Пример для ожидания 1 час 30 минут.
+## Queue a chat that stopped before installation
+
+Open PowerShell in the extracted folder. In the example below, replace the placeholder UUID with the conversation ID and `1h30m` with the time remaining until the quota resets.
 
 ```powershell
 python .\resume.py queue '00000000-0000-0000-0000-000000000000' 1h30m
 python .\resume.py status
 ```
 
-Вставьте фактический UUID вместо примера. Чтобы снять конкретный чат с ожидания, используйте `python .\resume.py cancel ID`.
+To remove a specific chat from the queue, run `python .\resume.py cancel ID`.
 
-## Отключение
+## Disable auto-resume
 
-Запустите `disable.cmd` и перезапустите Antigravity. Скрипт очищает очередь и отключает автопродолжение для всех чатов.
+Run `disable.cmd` to clear the queue and disable auto-resume for all chats, then restart Antigravity.
 
-## Интеграция
+## Integration
 
-Интеграция использует [хуки Antigravity](https://antigravity.google/docs/hooks/) и [sidecar с agentapi](https://antigravity.google/docs/sidecars/). Установщик добавляет в глобальную конфигурацию Antigravity собственные записи `auto-resume-quota`.
+The installer registers a hook and a sidecar named `auto-resume-quota` in Antigravity's global configuration. See the [hooks documentation](https://antigravity.google/docs/hooks/) and the [sidecar documentation](https://antigravity.google/docs/sidecars/).
 
-Ожидание, отмена и защита от повторной отправки проверены на имитации сброса квоты. Чтение состояния чата проверено с Antigravity App 2.38.0. Отправка в реальный чат после сброса квоты остаётся непроверенной.
+Retry timing, cancellation, and duplicate prevention were tested with a simulated quota reset. Reading chat state was verified with Antigravity App 2.38.0. Sending a continuation to a live chat after a quota reset still needs verification.
